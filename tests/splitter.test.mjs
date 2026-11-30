@@ -986,16 +986,29 @@ test('forwarderRowMatches: a spelling variant of the picked row matches', () => 
 
 // The harness DOM is a no-op proxy, so a node that keeps its own properties is
 // the only way to see what renderChecklist writes onto a row.
+// classList keeps its classes and the list can be read back, so a build-time
+// search can be observed. Existing tests only read className/children.
 function fakeEl(tag = 'div') {
-  return {
-    tagName: tag, dataset: {}, className: '', innerHTML: '', children: [],
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    appendChild(c) { this.children.push(c); return c; },
-    addEventListener() {},
-    querySelector() { return fakeEl('input'); },
-    querySelectorAll() { return []; },
+  const cache = new Map();
+  const classes = new Set();
+  const props = {
+    tagName: tag, dataset: {}, className: '', innerHTML: '', children: [], value: '', textContent: '',
+    classList: {
+      add: c => classes.add(c),
+      remove: c => classes.delete(c),
+      toggle: (c, on) => { on ? classes.add(c) : classes.delete(c); },
+      contains: c => classes.has(c),
+    },
+    appendChild(c) { props.children.push(c); return c; },
+    addEventListener(type, fn) { props.handlers[type] = fn; },
+    querySelector(sel) { if (!cache.has(sel)) cache.set(sel, fakeEl('input')); return cache.get(sel); },
+    querySelectorAll(sel) {
+      return props.children.filter(c => c.className === sel.replace(/^\./, ''));
+    },
     closest() { return null; },
   };
+  props.handlers = {};
+  return props;
 }
 
 test('renderChecklist: every row carries the forwarder name the repaint matches on', () => {
@@ -1006,6 +1019,29 @@ test('renderChecklist: every row carries the forwarder name the repaint matches 
   const list = host.children.find(c => c.className === 'fwd-list');
   assert.deepEqual(list.children.map(r => r.dataset.name), ['DHL', 'Kuehne']);
   assert.equal(list.children[0].className, 'fwd-row');
+});
+
+test('renderChecklist: initialSearch fills the box and hides non-matching rows', () => {
+  const t = loadSplitter();
+  t.document = { createElement: tag => fakeEl(tag) };
+  const host = fakeEl();
+  const items = [{ name: 'Kreditor fehlt', count: 2 }, { name: 'Falschabrechnung Diesel', count: 1 }];
+  t.renderChecklist(host, 'Filter notes…', items, () => true, () => {}, null, 'diesel');
+  // fakeEl does not parse innerHTML, so reach the input through its tools parent.
+  const search = host.children.find(c => c.className === 'fwd-tools').querySelector('.fwd-search');
+  assert.equal(search.value, 'diesel');
+  const rows = host.children.find(c => c.className === 'fwd-list').children;
+  assert.deepEqual(rows.map(r => r.classList.contains('hide')), [true, false]);
+});
+
+test('renderNoteFilter: an empty list names the picks when the files do carry notes', () => {
+  const t = loadSplitter();
+  const body = fakeEl();
+  t.document = { getElementById: () => body, createElement: tag => fakeEl(tag) };
+  t.renderNoteFilter([], true);
+  assert.equal(body.innerHTML, '<div class="note-empty">No notes on the picked forwarders. Rows without a note are always kept.</div>');
+  t.renderNoteFilter([], false);
+  assert.match(body.innerHTML, /No Note values found in your files/);
 });
 
 test('syncForwarderPickboxes: repaints the sibling cards of one bucket and nothing else', () => {

@@ -1425,7 +1425,8 @@
     refreshAll();
   }
 
-  // Live count for the note checklist, across all valid systems.
+  // Live count for the note checklist, across the picked forwarders of every
+  // valid system.
   function updateNoteStat() {
     const el = document.getElementById('noteStat');
     if (!el) return;
@@ -1433,18 +1434,19 @@
     if (valid.length === 0 || noteChecked.size === 0) { el.textContent = ''; return; }
     const keep = checkedNoteSet();
     let noted = 0, matched = 0, blank = 0;
-    for (const sys of valid) for (const r of sys.rows) {
+    for (const sys of valid) for (const r of pickedForwarderRows(sys)) {
       if (r[4].length === 0) { blank++; continue; }
       noted++;
       if (noteKeep(r[4], keep)) matched++;
     }
+    if (noted + blank === 0) { el.textContent = ''; return; }
     el.textContent = keep.size === noteChecked.size
       ? `All notes kept — ${noted + blank} rows (${blank} without a note).`
       : `Matches ${matched} of ${noted} noted rows; ${blank} blank-note rows always kept.`;
   }
 
   // Shared forwarder / note checklist; isChecked(name) seeds a row, onToggle(name, checked) applies a change.
-  function renderChecklist(host, placeholder, items, isChecked, onToggle, onChange) {
+  function renderChecklist(host, placeholder, items, isChecked, onToggle, onChange, initialSearch = '') {
     const tools = document.createElement('div');
     tools.className = 'fwd-tools';
     tools.innerHTML = `
@@ -1452,9 +1454,14 @@
       <button class="fwd-mini" data-act="all">Select all</button>
       <button class="fwd-mini" data-act="none">Clear</button>`;
     host.appendChild(tools);
+    const searchEl = tools.querySelector('.fwd-search');
+    searchEl.value = initialSearch;
 
     const list = document.createElement('div');
     list.className = 'fwd-list';
+    const applySearch = q => {
+      list.querySelectorAll('.fwd-row').forEach((r, i) => r.classList.toggle('hide', !!q && !items[i].name.toLowerCase().includes(q)));
+    };
     items.forEach(it => {
       const row = document.createElement('label');
       row.className = 'fwd-row';
@@ -1464,12 +1471,10 @@
       list.appendChild(row);
     });
     host.appendChild(list);
+    applySearch(initialSearch.toLowerCase());
 
-    tools.querySelector('.fwd-search').addEventListener('input', e => {
-      const q = e.target.value.toLowerCase();
-      list.querySelectorAll('.fwd-row').forEach((r, i) => {
-        r.classList.toggle('hide', q && !items[i].name.toLowerCase().includes(q));
-      });
+    searchEl.addEventListener('input', e => {
+      applySearch(e.target.value.toLowerCase());
     });
     tools.querySelectorAll('.fwd-mini').forEach(btn => btn.addEventListener('click', () => {
       const val = btn.dataset.act === 'all';
@@ -1514,40 +1519,49 @@
             syncForwarderPick(systems, sys.name, name, checked);
             saveForwarderState(sys.name, name, checked);
             syncForwarderPickboxes(sys.name, name, checked);
-          });
+          },
+          () => { rebuildNoteFilter(); updateNoteStat(); });
       }
 
       el.appendChild(card);
     });
   }
 
-  // Rebuild the global note checklist from all valid systems. Checked state is
-  // keyed by the note string so it survives adding/removing files; notes first
-  // seen default to checked. Stale entries drop out.
+  // Rebuild the global note checklist from rows whose forwarder is picked.
+  // Checked state is keyed by the note string and seeded from every note in the
+  // files, so unticking a forwarder hides a note without forgetting its box;
+  // notes first seen default to checked. Stale entries drop out.
   function rebuildNoteFilter() {
     const valid = validSystems().filter(s => s.group !== 'factual');
-    const tally = tallyNotes(valid.flatMap(s => s.rows));
-    const next = new Map();
-    for (const t of tally) next.set(t.name, noteChecked.has(t.name) ? noteChecked.get(t.name) : true);
-    noteChecked = next;
-    renderNoteFilter(tally);
+    const all = tallyNotes(valid.flatMap(s => s.rows));
+    noteChecked = mergeNoteState(all.map(t => t.name), noteChecked);
+    renderNoteFilter(tallyNotes(valid.flatMap(pickedForwarderRows)), all.length > 0);
   }
 
   function checkedNoteSet() {
     return new Set([...noteChecked].filter(([, on]) => on).map(([name]) => name));
   }
 
-  function renderNoteFilter(tally) {
+  function renderNoteFilter(tally, hasFileNotes) {
     const body = document.getElementById('noteFilterBody');
+    const search = body.querySelector('.fwd-search');
+    const q = search ? search.value : '';
+    const oldList = body.querySelector('.fwd-list');
+    const scrollTop = oldList ? oldList.scrollTop : 0;
     body.innerHTML = '';
     if (tally.length === 0) {
-      body.innerHTML = '<div class="note-empty">No Note values found in your files — nothing to filter here. Continue to the next step.</div>';
+      body.innerHTML = hasFileNotes
+        ? '<div class="note-empty">No notes on the picked forwarders. Rows without a note are always kept.</div>'
+        : '<div class="note-empty">No Note values found in your files — nothing to filter here. Continue to the next step.</div>';
       return;
     }
     renderChecklist(body, 'Filter notes…', tally,
       name => noteChecked.get(name),
       (name, checked) => { noteChecked.set(name, checked); },
-      updateNoteStat);
+      updateNoteStat,
+      q);
+    const list = body.querySelector('.fwd-list');
+    if (list) list.scrollTop = scrollTop;
   }
 
   function saveNames() {
