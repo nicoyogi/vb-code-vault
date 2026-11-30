@@ -1036,9 +1036,8 @@ function findByClass(el, name) {
 }
 
 // The harness DOM is a no-op proxy, so a node that keeps its own properties is
-// the only way to see what renderChecklist writes onto a row.
-// classList keeps its classes and the list can be read back, so a build-time
-// search can be observed. Existing tests only read className/children.
+// the only way to see what renderChecklist writes onto a row. Tests read back
+// className, dataset, classList, innerHTML and the listeners a row was given.
 function fakeEl(tag = 'div') {
   const cache = new Map();
   const classes = new Set();
@@ -1108,7 +1107,7 @@ test('renderChecklist: initialSearch fills the box and hides non-matching rows',
   const host = fakeEl();
   const items = [{ name: 'Kreditor fehlt', count: 2 }, { name: 'Falschabrechnung Diesel', count: 1 }];
   t.renderChecklist(host, 'Filter notes…', items, () => true, () => {}, null, 'diesel');
-  // fakeEl does not parse innerHTML, so reach the input through its tools parent.
+  // tools.innerHTML builds the search box as a child, so querySelector reaches it.
   const search = host.children.find(c => c.className === 'fwd-tools').querySelector('.fwd-search');
   assert.equal(search.value, 'diesel');
   const rows = host.children.find(c => c.className === 'fwd-list').children;
@@ -1141,6 +1140,75 @@ test('renderChecklist: onBulk covers the whole state, without it every item is t
   assert.deepEqual(perItem, [['A', true], ['B', true]]);
 });
 
+test('renderChecklist: a row toggle fires onToggle and onChange exactly once', () => {
+  const t = loadSplitter();
+  t.document = { createElement: tag => fakeEl(tag) };
+  const host = fakeEl();
+  const toggled = [];
+  let changed = 0;
+  t.renderChecklist(host, 'Filter forwarders…', [{ name: 'Kreditor fehlt', count: 2 }, { name: 'Diesel', count: 1 }],
+    () => true, (name, checked) => toggled.push([name, checked]), () => { changed++; });
+  const rows = host.children.find(c => c.className === 'fwd-list').children;
+  rows[0].querySelector('input').handlers.change({ target: { checked: false } });
+  assert.deepEqual(toggled, [['Kreditor fehlt', false]]);
+  assert.equal(changed, 1);
+  rows[1].querySelector('input').handlers.change({ target: { checked: true } });
+  assert.deepEqual(toggled, [['Kreditor fehlt', false], ['Diesel', true]]);
+  assert.equal(changed, 2);
+});
+
+test('renderSystems: a forwarder toggle rebuilds the note panel and empties it when nothing is picked', () => {
+  const t = loadSplitter();
+  // systems is a top-level let inside the vm, so it can only be seeded from in
+  // there: a string literal keeps every value primitive, none crosses realms.
+  t.__eval(`systems = [{
+    id: 'sys1', name: 'FNP', fileName: 'FNP.xlsx', group: 'tariff',
+    forwarders: [
+      { name: 'Alpha Logistik', count: 1, checked: true },
+      { name: 'Beta Spedition', count: 1, checked: true },
+    ],
+    rows: [
+      ['Alpha Logistik', 'S1', 'R1', 'D1', ['Kreditor fehlt'], ''],
+      ['Beta Spedition', 'S2', 'R2', 'D2', ['Falschabrechnung Diesel'], ''],
+    ],
+  }]`);
+  const cards = fakeEl();
+  const body = fakeEl();
+  const stat = fakeEl();
+  const byId = { systemsList: cards, noteFilterBody: body, noteStat: stat };
+  t.document = {
+    getElementById: id => byId[id] || null,
+    createElement: tag => fakeEl(tag),
+    querySelectorAll: () => [],
+  };
+  // What refreshAll does, minus the wizard step that has no DOM here.
+  t.renderSystems();
+  t.rebuildNoteFilter();
+  t.updateNoteStat();
+
+  const noteNames = () => {
+    const list = body.querySelector('.fwd-list');
+    return list ? list.children.map(r => r.dataset.name) : [];
+  };
+  const fwdList = cards.children[0].children.find(c => c.className === 'fwd-list');
+  const toggle = (name, checked) => fwdList.children.find(r => r.dataset.name === name)
+    .querySelector('input').handlers.change({ target: { checked } });
+
+  assert.deepEqual([...noteNames()].sort(), ['Falschabrechnung Diesel', 'Kreditor fehlt']);
+  assert.match(stat.textContent, /All notes kept\b.*\b2 rows\b/);   // the row tally
+
+  toggle('Beta Spedition', false);            // its note leaves the panel
+  assert.equal(t.__eval('systems[0].forwarders[1].checked'), false);
+  assert.deepEqual(noteNames(), ['Kreditor fehlt']);
+  assert.match(stat.textContent, /All notes kept\b.*\b1 rows\b/);
+
+  toggle('Alpha Logistik', false);            // nothing picked: empty list, blank stat
+  assert.equal(t.__eval('systems[0].forwarders[0].checked'), false);
+  assert.deepEqual(noteNames(), []);
+  assert.match(body.innerHTML, /No notes on the picked forwarders/);
+  assert.equal(stat.textContent, '');
+});
+
 test('renderNoteFilter: an empty list names the picks when the files do carry notes', () => {
   const t = loadSplitter();
   const body = fakeEl();
@@ -1157,7 +1225,7 @@ test('renderNoteFilter: the note search term survives a rebuild', () => {
   t.document = { getElementById: () => body, createElement: tag => fakeEl(tag) };
   const items = [{ name: 'Krediter fehlt', count: 1 }, { name: 'Falschabrechnung Diesel', count: 1 }];
   t.renderNoteFilter(items, true);
-  body.querySelector('.fwd-search').value = 'diesel';   // typed into the live box
+  body.querySelector('.fwd-search').value = 'diesel';   // no input event, only .value set
   t.renderNoteFilter(items, true);
   assert.equal(body.querySelector('.fwd-search').value, 'diesel');
   const rows = body.querySelector('.fwd-list').children;
