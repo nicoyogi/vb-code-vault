@@ -1026,6 +1026,15 @@ test('forwarderRowMatches: a spelling variant of the picked row matches', () => 
   assert.equal(t.forwarderRowMatches(row, 'FNP', 'Schenker Deutschland AG, Bremen'), false);
 });
 
+function findByClass(el, name) {
+  for (const c of el.children) {
+    if (c.className === name) return c;
+    const hit = findByClass(c, name);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 // The harness DOM is a no-op proxy, so a node that keeps its own properties is
 // the only way to see what renderChecklist writes onto a row.
 // classList keeps its classes and the list can be read back, so a build-time
@@ -1044,26 +1053,39 @@ function fakeEl(tag = 'div') {
     },
     appendChild(c) { props.children.push(c); return c; },
     addEventListener(type, fn) { props.handlers[type] = fn; },
-    querySelector(sel) { if (!cache.has(sel)) cache.set(sel, fakeEl('input')); return cache.get(sel); },
+    querySelector(sel) {
+      const hit = findByClass(props, sel.replace(/^\./, ''));
+      if (hit) return hit;
+      if (sel === '.fwd-search') return null;   // a destroyed panel has no search box
+      if (!cache.has(sel)) cache.set(sel, fakeEl('input'));
+      return cache.get(sel);
+    },
     querySelectorAll(sel) {
       return props.children.filter(c => c.className === sel.replace(/^\./, ''));
     },
     closest() { return null; },
   };
   props.handlers = {};
-  // The Select all / Clear buttons only exist as markup, so build them out of
-  // the innerHTML assignment; classList and querySelector go on working.
+  // The search box and the Select all / Clear buttons only exist as markup, so
+  // build them out of the innerHTML assignment; classList and querySelector go
+  // on working, and replacing the markup drops the old children like a DOM does.
   Object.defineProperty(props, 'innerHTML', {
     get: () => html,
     set(v) {
       html = v;
+      props.children = [];
+      if (v.includes('fwd-search')) {
+        const search = fakeEl('input');
+        search.className = 'fwd-search';
+        props.children.push(search);
+      }
       if (v.includes('fwd-mini')) {
-        props.children = [...v.matchAll(/data-act="(all|none)"/g)].map(m => {
+        props.children.push(...[...v.matchAll(/data-act="(all|none)"/g)].map(m => {
           const btn = fakeEl('button');
           btn.className = 'fwd-mini';
           btn.dataset.act = m[1];
           return btn;
-        });
+        }));
       }
     },
   });
@@ -1110,7 +1132,7 @@ test('renderChecklist: onBulk covers the whole state, without it every item is t
   noneBtn.handlers.click();
   assert.deepEqual(bulk, [true, false]);   // one call per click, val from the button
   assert.deepEqual(toggled, []);           // no per-item onToggle
-  assert.equal(changed.length, 2);         // the visible list is still repainted + saved
+  assert.equal(changed.length, 2);         // onChange fires once per bulk click
 
   const plainHost = fakeEl();
   const perItem = [];
@@ -1127,6 +1149,23 @@ test('renderNoteFilter: an empty list names the picks when the files do carry no
   assert.equal(body.innerHTML, '<div class="note-empty">No notes on the picked forwarders. Rows without a note are always kept.</div>');
   t.renderNoteFilter([], false);
   assert.match(body.innerHTML, /No Note values found in your files/);
+});
+
+test('renderNoteFilter: the note search term survives a rebuild', () => {
+  const t = loadSplitter();
+  const body = fakeEl();
+  t.document = { getElementById: () => body, createElement: tag => fakeEl(tag) };
+  const items = [{ name: 'Krediter fehlt', count: 1 }, { name: 'Falschabrechnung Diesel', count: 1 }];
+  t.renderNoteFilter(items, true);
+  body.querySelector('.fwd-search').value = 'diesel';   // typed into the live box
+  t.renderNoteFilter(items, true);
+  assert.equal(body.querySelector('.fwd-search').value, 'diesel');
+  const rows = body.querySelector('.fwd-list').children;
+  assert.deepEqual(rows.map(r => r.classList.contains('hide')), [true, false]);
+
+  t.renderNoteFilter([], true);                          // the empty list destroys the box
+  t.renderNoteFilter(items, true);
+  assert.equal(body.querySelector('.fwd-search').value, 'diesel');
 });
 
 test('syncForwarderPickboxes: repaints the sibling cards of one bucket and nothing else', () => {

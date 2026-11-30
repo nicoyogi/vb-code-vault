@@ -1570,11 +1570,9 @@
 
   function renderNoteFilter(tally, hasFileNotes) {
     const body = document.getElementById('noteFilterBody');
+    // Read the term out first: the wipe below destroys the box it lives in.
     const search = body.querySelector('.fwd-search');
-    if (search) {
-      noteSearchTerm = search.value;
-      search.addEventListener('input', e => { noteSearchTerm = e.target.value; });
-    }
+    if (search) noteSearchTerm = search.value;
     body.innerHTML = '';
     if (tally.length === 0) {
       body.innerHTML = hasFileNotes
