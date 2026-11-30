@@ -77,6 +77,42 @@ test('tallyNotes: counts each note value across all rows, sorted desc', () => {
   assert.deepEqual(plain(s.tallyNotes(rows)), [{ name: 'A', count: 2 }, { name: 'B', count: 1 }]);
 });
 
+test('pickedForwarderRows: rows of ticked forwarders only; factual and all-unticked yield none', () => {
+  const t = loadSplitter();
+  const sys = {
+    group: 'tariff',
+    forwarders: [{ name: 'DHL', count: 1, checked: true }, { name: 'Kuehne', count: 1, checked: false }],
+    rows: [['DHL', 'S1', 'R1', 'D1', ['a'], ''], ['Kuehne', 'S2', 'R2', 'D2', ['b'], '']],
+  };
+  assert.deepEqual(plain(t.pickedForwarderRows(sys)), [['DHL', 'S1', 'R1', 'D1', ['a'], '']]);
+  assert.deepEqual(plain(t.pickedForwarderRows({
+    group: 'factual', forwarders: [{ name: 'DHL', count: 1, checked: true }],
+    rows: [['DHL', 'S', 'R', 'D', ['note'], '']],
+  })), []);
+  assert.deepEqual(plain(t.pickedForwarderRows({
+    group: 'tariff', forwarders: [{ name: 'DHL', count: 1, checked: false }],
+    rows: [['DHL', 'S', 'R', 'D', ['note'], '']],
+  })), []);
+});
+
+test('notes off the picked forwarders do not reach the tally', () => {
+  const t = loadSplitter();
+  const sys = {
+    group: 'tariff',
+    forwarders: [{ name: 'DHL', count: 1, checked: true }, { name: 'Kuehne', count: 1, checked: false }],
+    rows: [['DHL', 'S1', 'R1', 'D1', ['shared'], ''], ['Kuehne', 'S2', 'R2', 'D2', ['shared', 'kuehne only'], '']],
+  };
+  assert.deepEqual(plain(t.tallyNotes(t.pickedForwarderRows(sys))), [{ name: 'shared', count: 1 }]);
+});
+
+test('mergeNoteState: remembered state wins, unseen notes start checked, absent notes drop', () => {
+  const t = loadSplitter();
+  const prev = new Map([['kept off', false], ['kept on', true], ['gone', false]]);
+  const next = t.mergeNoteState(['kept off', 'kept on', 'fresh'], prev);
+  assert.deepEqual(plain([...next]), [['kept off', false], ['kept on', true], ['fresh', true]]);
+  assert.equal(t.mergeNoteState([], prev).size, 0);
+});
+
 test('balancedSizes: spreads remainder to the front (equal weights), sums to n', () => {
   assert.deepEqual(plain(s.balancedSizes(5, [1, 1, 1, 1])), [2, 1, 1, 1]);
   assert.deepEqual(plain(s.balancedSizes(8, [1, 1, 1, 1])), [2, 2, 2, 2]);

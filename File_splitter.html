@@ -750,6 +750,22 @@
     for (const r of rows) for (const n of r[4]) m.set(n, (m.get(n) || 0) + 1);
     return [...m.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
   }
+  // Rows of a system whose forwarder is still picked - the set the note filter
+  // talks about, matching splitRows' vendor test. Factual systems are never
+  // forwarder-filtered, so they contribute no notes to the list.
+  function pickedForwarderRows(sys) {
+    if (sys.group === 'factual') return [];
+    const checked = new Set((sys.forwarders || []).filter(f => f.checked).map(f => f.name));
+    return sys.rows.filter(r => checked.has(r[0]));
+  }
+  // Seed the note checklist: every note still in the files keeps its remembered
+  // box, an unseen note starts checked. Seeded from all rows, not just the picked
+  // ones, so unticking a forwarder hides a note without forgetting its state.
+  function mergeNoteState(seenNames, prev) {
+    const next = new Map();
+    for (const name of seenNames) next.set(name, prev.has(name) ? prev.get(name) : true);
+    return next;
+  }
   // Keep a row by its notes: rows without a note always pass; otherwise
   // EVERY one of the row's note values must be in the checked set — one
   // unchecked note on the row means it is not extracted.
