@@ -77,6 +77,84 @@ test('tallyNotes: counts each note value across all rows, sorted desc', () => {
   assert.deepEqual(plain(s.tallyNotes(rows)), [{ name: 'A', count: 2 }, { name: 'B', count: 1 }]);
 });
 
+test('pickedForwarderRows: rows of ticked forwarders only; factual and all-unticked yield none', () => {
+  const t = loadSplitter();
+  const sys = {
+    group: 'tariff',
+    forwarders: [{ name: 'DHL', count: 1, checked: true }, { name: 'Kuehne', count: 1, checked: false }],
+    rows: [['DHL', 'S1', 'R1', 'D1', ['a'], ''], ['Kuehne', 'S2', 'R2', 'D2', ['b'], '']],
+  };
+  assert.deepEqual(plain(t.pickedForwarderRows(sys)), [['DHL', 'S1', 'R1', 'D1', ['a'], '']]);
+  assert.deepEqual(plain(t.pickedForwarderRows({
+    group: 'factual', forwarders: [{ name: 'DHL', count: 1, checked: true }],
+    rows: [['DHL', 'S', 'R', 'D', ['note'], '']],
+  })), []);
+  assert.deepEqual(plain(t.pickedForwarderRows({
+    group: 'tariff', forwarders: [{ name: 'DHL', count: 1, checked: false }],
+    rows: [['DHL', 'S', 'R', 'D', ['note'], '']],
+  })), []);
+});
+
+test('notes off the picked forwarders do not reach the tally', () => {
+  const t = loadSplitter();
+  const sys = {
+    group: 'tariff',
+    forwarders: [{ name: 'DHL', count: 1, checked: true }, { name: 'Kuehne', count: 1, checked: false }],
+    rows: [['DHL', 'S1', 'R1', 'D1', ['shared'], ''], ['Kuehne', 'S2', 'R2', 'D2', ['shared', 'kuehne only'], '']],
+  };
+  assert.deepEqual(plain(t.tallyNotes(t.pickedForwarderRows(sys))), [{ name: 'shared', count: 1 }]);
+});
+
+test('mergeNoteState: remembered state wins, unseen notes start checked, absent notes drop', () => {
+  const t = loadSplitter();
+  const prev = new Map([['kept off', false], ['kept on', true], ['gone', false]]);
+  const next = t.mergeNoteState(['kept off', 'kept on', 'fresh'], prev);
+  assert.deepEqual(plain([...next]), [['kept off', false], ['kept on', true], ['fresh', true]]);
+  assert.equal(t.mergeNoteState([], prev).size, 0);
+});
+
+test('noteFilterView: the tally counts the picked forwarder only', () => {
+  const t = loadSplitter();
+  const sys = {
+    group: 'tariff',
+    forwarders: [{ name: 'DHL', count: 1, checked: true }, { name: 'Kuehne', count: 1, checked: false }],
+    rows: [['DHL', 'S1', 'R1', 'D1', ['picked'], ''], ['Kuehne', 'S2', 'R2', 'D2', ['hidden'], '']],
+  };
+  const view = t.noteFilterView([sys], new Map());
+  assert.deepEqual(plain(view.tally), [{ name: 'picked', count: 1 }]);
+  assert.deepEqual(plain([...view.state]), [['picked', true], ['hidden', true]]);
+  assert.equal(view.hasFileNotes, true);
+});
+
+test('noteFilterView: a note hidden behind an unpicked forwarder keeps its false', () => {
+  const t = loadSplitter();
+  const sys = {
+    group: 'tariff',
+    forwarders: [{ name: 'DHL', checked: true }, { name: 'Kuehne', checked: false }],
+    rows: [['DHL', 'S1', 'R1', 'D1', ['picked'], ''], ['Kuehne', 'S2', 'R2', 'D2', ['hidden'], '']],
+  };
+  const view = t.noteFilterView([sys], new Map([['hidden', false]]));
+  assert.deepEqual(plain(view.tally), [{ name: 'picked', count: 1 }]);
+  assert.equal(view.state.get('hidden'), false);
+});
+
+test('noteFilterView: notes gone from the files drop out of the state', () => {
+  const t = loadSplitter();
+  const sys = { group: 'tariff', forwarders: [{ name: 'DHL', checked: true }], rows: [['DHL', 'S', 'R', 'D', ['kept'], '']] };
+  const view = t.noteFilterView([sys], new Map([['gone', false]]));
+  assert.deepEqual(plain([...view.state.keys()]), ['kept']);
+});
+
+test('noteFilterView: hasFileNotes is false without notes, true when only unpicked rows carry them', () => {
+  const t = loadSplitter();
+  const noNotes = { group: 'tariff', forwarders: [{ name: 'DHL', checked: true }], rows: [['DHL', 'S', 'R', 'D', [], '']] };
+  assert.equal(t.noteFilterView([noNotes], new Map()).hasFileNotes, false);
+  const hiddenOnly = { group: 'tariff', forwarders: [{ name: 'Kuehne', checked: false }], rows: [['Kuehne', 'S', 'R', 'D', ['hidden'], '']] };
+  const view = t.noteFilterView([hiddenOnly], new Map());
+  assert.deepEqual(plain(view.tally), []);
+  assert.equal(view.hasFileNotes, true);
+});
+
 test('balancedSizes: spreads remainder to the front (equal weights), sums to n', () => {
   assert.deepEqual(plain(s.balancedSizes(5, [1, 1, 1, 1])), [2, 1, 1, 1]);
   assert.deepEqual(plain(s.balancedSizes(8, [1, 1, 1, 1])), [2, 2, 2, 2]);
@@ -948,18 +1026,69 @@ test('forwarderRowMatches: a spelling variant of the picked row matches', () => 
   assert.equal(t.forwarderRowMatches(row, 'FNP', 'Schenker Deutschland AG, Bremen'), false);
 });
 
+function findByClass(el, name) {
+  for (const c of el.children) {
+    if (c.className === name) return c;
+    const hit = findByClass(c, name);
+    if (hit) return hit;
+  }
+  return null;
+}
+
 // The harness DOM is a no-op proxy, so a node that keeps its own properties is
-// the only way to see what renderChecklist writes onto a row.
+// the only way to see what renderChecklist writes onto a row. Tests read back
+// className, dataset, classList, innerHTML and the listeners a row was given.
 function fakeEl(tag = 'div') {
-  return {
-    tagName: tag, dataset: {}, className: '', innerHTML: '', children: [],
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    appendChild(c) { this.children.push(c); return c; },
-    addEventListener() {},
-    querySelector() { return fakeEl('input'); },
-    querySelectorAll() { return []; },
+  const cache = new Map();
+  const classes = new Set();
+  let html = '';
+  const props = {
+    tagName: tag, dataset: {}, className: '', children: [], value: '', textContent: '',
+    classList: {
+      add: c => classes.add(c),
+      remove: c => classes.delete(c),
+      toggle: (c, on) => { on ? classes.add(c) : classes.delete(c); },
+      contains: c => classes.has(c),
+    },
+    appendChild(c) { props.children.push(c); return c; },
+    addEventListener(type, fn) { props.handlers[type] = fn; },
+    querySelector(sel) {
+      const hit = findByClass(props, sel.replace(/^\./, ''));
+      if (hit) return hit;
+      if (sel === '.fwd-search') return null;   // a destroyed panel has no search box
+      if (!cache.has(sel)) cache.set(sel, fakeEl('input'));
+      return cache.get(sel);
+    },
+    querySelectorAll(sel) {
+      return props.children.filter(c => c.className === sel.replace(/^\./, ''));
+    },
     closest() { return null; },
   };
+  props.handlers = {};
+  // The search box and the Select all / Clear buttons only exist as markup, so
+  // build them out of the innerHTML assignment; classList and querySelector go
+  // on working, and replacing the markup drops the old children like a DOM does.
+  Object.defineProperty(props, 'innerHTML', {
+    get: () => html,
+    set(v) {
+      html = v;
+      props.children = [];
+      if (v.includes('fwd-search')) {
+        const search = fakeEl('input');
+        search.className = 'fwd-search';
+        props.children.push(search);
+      }
+      if (v.includes('fwd-mini')) {
+        props.children.push(...[...v.matchAll(/data-act="(all|none)"/g)].map(m => {
+          const btn = fakeEl('button');
+          btn.className = 'fwd-mini';
+          btn.dataset.act = m[1];
+          return btn;
+        }));
+      }
+    },
+  });
+  return props;
 }
 
 test('renderChecklist: every row carries the forwarder name the repaint matches on', () => {
@@ -970,6 +1099,141 @@ test('renderChecklist: every row carries the forwarder name the repaint matches 
   const list = host.children.find(c => c.className === 'fwd-list');
   assert.deepEqual(list.children.map(r => r.dataset.name), ['DHL', 'Kuehne']);
   assert.equal(list.children[0].className, 'fwd-row');
+});
+
+test('renderChecklist: initialSearch fills the box and hides non-matching rows', () => {
+  const t = loadSplitter();
+  t.document = { createElement: tag => fakeEl(tag) };
+  const host = fakeEl();
+  const items = [{ name: 'Kreditor fehlt', count: 2 }, { name: 'Falschabrechnung Diesel', count: 1 }];
+  t.renderChecklist(host, 'Filter notes…', items, () => true, () => {}, null, 'diesel');
+  // tools.innerHTML builds the search box as a child, so querySelector reaches it.
+  const search = host.children.find(c => c.className === 'fwd-tools').querySelector('.fwd-search');
+  assert.equal(search.value, 'diesel');
+  const rows = host.children.find(c => c.className === 'fwd-list').children;
+  assert.deepEqual(rows.map(r => r.classList.contains('hide')), [true, false]);
+});
+
+test('renderChecklist: onBulk covers the whole state, without it every item is toggled', () => {
+  const t = loadSplitter();
+  t.document = { createElement: tag => fakeEl(tag) };
+  const items = [{ name: 'A', count: 1 }, { name: 'B', count: 1 }];
+  const toolsOf = host => host.children.find(c => c.className === 'fwd-tools');
+
+  const host = fakeEl();
+  const toggled = [];
+  const bulk = [];
+  const changed = [];
+  t.renderChecklist(host, 'Filter notes…', items, () => true,
+    n => toggled.push(n), () => changed.push(1), '', v => bulk.push(v));
+  const [allBtn, noneBtn] = toolsOf(host).querySelectorAll('.fwd-mini');
+  allBtn.handlers.click();
+  noneBtn.handlers.click();
+  assert.deepEqual(bulk, [true, false]);   // one call per click, val from the button
+  assert.deepEqual(toggled, []);           // no per-item onToggle
+  assert.equal(changed.length, 2);         // onChange fires once per bulk click
+
+  const plainHost = fakeEl();
+  const perItem = [];
+  t.renderChecklist(plainHost, 'Filter notes…', items, () => true, (n, v) => perItem.push([n, v]));
+  toolsOf(plainHost).querySelectorAll('.fwd-mini')[0].handlers.click();
+  assert.deepEqual(perItem, [['A', true], ['B', true]]);
+});
+
+test('renderChecklist: a row toggle fires onToggle and onChange exactly once', () => {
+  const t = loadSplitter();
+  t.document = { createElement: tag => fakeEl(tag) };
+  const host = fakeEl();
+  const toggled = [];
+  let changed = 0;
+  t.renderChecklist(host, 'Filter forwarders…', [{ name: 'Kreditor fehlt', count: 2 }, { name: 'Diesel', count: 1 }],
+    () => true, (name, checked) => toggled.push([name, checked]), () => { changed++; });
+  const rows = host.children.find(c => c.className === 'fwd-list').children;
+  rows[0].querySelector('input').handlers.change({ target: { checked: false } });
+  assert.deepEqual(toggled, [['Kreditor fehlt', false]]);
+  assert.equal(changed, 1);
+  rows[1].querySelector('input').handlers.change({ target: { checked: true } });
+  assert.deepEqual(toggled, [['Kreditor fehlt', false], ['Diesel', true]]);
+  assert.equal(changed, 2);
+});
+
+test('renderSystems: a forwarder toggle rebuilds the note panel and empties it when nothing is picked', () => {
+  const t = loadSplitter();
+  // systems is a top-level let inside the vm, so it can only be seeded from in
+  // there: a string literal keeps every value primitive, none crosses realms.
+  t.__eval(`systems = [{
+    id: 'sys1', name: 'FNP', fileName: 'FNP.xlsx', group: 'tariff',
+    forwarders: [
+      { name: 'Alpha Logistik', count: 1, checked: true },
+      { name: 'Beta Spedition', count: 1, checked: true },
+    ],
+    rows: [
+      ['Alpha Logistik', 'S1', 'R1', 'D1', ['Kreditor fehlt'], ''],
+      ['Beta Spedition', 'S2', 'R2', 'D2', ['Falschabrechnung Diesel'], ''],
+    ],
+  }]`);
+  const cards = fakeEl();
+  const body = fakeEl();
+  const stat = fakeEl();
+  const byId = { systemsList: cards, noteFilterBody: body, noteStat: stat };
+  t.document = {
+    getElementById: id => byId[id] || null,
+    createElement: tag => fakeEl(tag),
+    querySelectorAll: () => [],
+  };
+  // What refreshAll does, minus the wizard step that has no DOM here.
+  t.renderSystems();
+  t.rebuildNoteFilter();
+  t.updateNoteStat();
+
+  const noteNames = () => {
+    const list = body.querySelector('.fwd-list');
+    return list ? list.children.map(r => r.dataset.name) : [];
+  };
+  const fwdList = cards.children[0].children.find(c => c.className === 'fwd-list');
+  const toggle = (name, checked) => fwdList.children.find(r => r.dataset.name === name)
+    .querySelector('input').handlers.change({ target: { checked } });
+
+  assert.deepEqual([...noteNames()].sort(), ['Falschabrechnung Diesel', 'Kreditor fehlt']);
+  assert.match(stat.textContent, /All notes kept\b.*\b2 rows\b/);   // the row tally
+
+  toggle('Beta Spedition', false);            // its note leaves the panel
+  assert.equal(t.__eval('systems[0].forwarders[1].checked'), false);
+  assert.deepEqual(noteNames(), ['Kreditor fehlt']);
+  assert.match(stat.textContent, /All notes kept\b.*\b1 rows\b/);
+
+  toggle('Alpha Logistik', false);            // nothing picked: empty list, blank stat
+  assert.equal(t.__eval('systems[0].forwarders[0].checked'), false);
+  assert.deepEqual(noteNames(), []);
+  assert.match(body.innerHTML, /No notes on the picked forwarders/);
+  assert.equal(stat.textContent, '');
+});
+
+test('renderNoteFilter: an empty list names the picks when the files do carry notes', () => {
+  const t = loadSplitter();
+  const body = fakeEl();
+  t.document = { getElementById: () => body, createElement: tag => fakeEl(tag) };
+  t.renderNoteFilter([], true);
+  assert.equal(body.innerHTML, '<div class="note-empty">No notes on the picked forwarders. Rows without a note are always kept.</div>');
+  t.renderNoteFilter([], false);
+  assert.match(body.innerHTML, /No Note values found in your files/);
+});
+
+test('renderNoteFilter: the note search term survives a rebuild', () => {
+  const t = loadSplitter();
+  const body = fakeEl();
+  t.document = { getElementById: () => body, createElement: tag => fakeEl(tag) };
+  const items = [{ name: 'Krediter fehlt', count: 1 }, { name: 'Falschabrechnung Diesel', count: 1 }];
+  t.renderNoteFilter(items, true);
+  body.querySelector('.fwd-search').value = 'diesel';   // no input event, only .value set
+  t.renderNoteFilter(items, true);
+  assert.equal(body.querySelector('.fwd-search').value, 'diesel');
+  const rows = body.querySelector('.fwd-list').children;
+  assert.deepEqual(rows.map(r => r.classList.contains('hide')), [true, false]);
+
+  t.renderNoteFilter([], true);                          // the empty list destroys the box
+  t.renderNoteFilter(items, true);
+  assert.equal(body.querySelector('.fwd-search').value, 'diesel');
 });
 
 test('syncForwarderPickboxes: repaints the sibling cards of one bucket and nothing else', () => {

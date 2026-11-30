@@ -193,5 +193,8 @@ export function loadSplitter({ seed, captureDom = false, peopleDom = false, html
       throw new Error('splitter inline failed to load: ' + err.message);
     }
   }
+  // Same context, so the module-level `let systems` / `let noteChecked` are
+  // reachable from a test: seed them with a string literal, not a host object.
+  sandbox.__eval = src => vm.runInContext(src, ctx);
   return sandbox;
 }
