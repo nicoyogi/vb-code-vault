@@ -59,7 +59,7 @@
 
 
 /* ──────────────────────────────────────────────────────────
-   Grimoire.Theme — shared light/dark toggle
+   Grimoire.Theme — shared light/dark toggle, optional mode list
    ----------------------------------------------------------
    Pages have two CSS conventions:
      • Default-dark pages opt in to light via `html.light`
@@ -68,7 +68,7 @@
        (qa-siemens.html)
    This module supports both without forcing a rewrite.
 
-   Usage:
+   Usage (two modes, unchanged):
      var t = Grimoire.Theme.init({
        defaultMode: 'dark',              // this page's original default
        mode:        'light',              // the mode that triggers className
@@ -81,13 +81,30 @@
      });
      document.getElementById('btn').onclick = Grimoire.Theme.toggle;
 
-   A single unified storage key (`grimoire_theme_v1`) is used
-   across the whole site, so toggling on one page persists
+   Usage (three or more modes): pass `modes`, an ordered list of
+   { id, className, icon, label }; `className` is null for the
+   mode that carries no class. The two-mode options above are
+   translated into the same list, so both shapes coexist:
+
+     var t = Grimoire.Theme.init({
+       defaultMode: 'dark',
+       modes: [ { id: 'dark', className: null, icon: '🌙', label: 'Dark' },
+                { id: 'light', className: 'light', icon: '☀️', label: 'Light' },
+                { id: 'sakuga', className: 'sakuga', icon: '✳', label: 'Sakuga' } ],
+       iconEl: '#theme-icon', labelEl: '#theme-label'
+     });
+     document.getElementById('btn').onclick = Grimoire.Theme.cycle;
+
+   A page that does not declare the stored mode shows its own
+   default and keeps a truthful label; the stored value is left
+   alone. A single unified storage key (`grimoire_theme_v1`) is
+   used across the whole site, so toggling on one page persists
    everywhere. Legacy per-page keys are migrated on first read.
    ────────────────────────────────────────────────────────── */
 (function () {
   var UNIFIED_KEY = 'grimoire_theme_v1';
   var LEGACY_KEYS = ['grimoire-theme', 'sgp_wording_theme', 'sgp_kb_theme'];
+  var TWO_MODES = ['dark', 'light'];
 
   function safeGet(k) {
     try { return localStorage.getItem(k); } catch (e) { return null; }
@@ -107,21 +124,47 @@
     }
   }
 
+  function indexOf(list, value) {
+    for (var i = 0; i < list.length; i++) if (list[i] === value) return i;
+    return -1;
+  }
+
+  var controllers = [];
+
+  // Every id any page on this document declares; empty on pages with no controller
+  function declaredIds() {
+    var ids = [];
+    for (var i = 0; i < controllers.length; i++) {
+      var modes = controllers[i].modes;
+      for (var j = 0; j < modes.length; j++) {
+        if (indexOf(ids, modes[j].id) === -1) ids.push(modes[j].id);
+      }
+    }
+    return ids;
+  }
+
+  // Stored value when this document declares it, else the page's default.
+  // The stored value itself is never rewritten here.
   function getMode(fallback) {
     migrateLegacy();
     var v = safeGet(UNIFIED_KEY);
-    return (v === 'light' || v === 'dark') ? v : (fallback || 'dark');
+    var ids = declaredIds();
+    if (v && indexOf(ids.length ? ids : TWO_MODES, v) !== -1) return v;
+    return fallback || 'dark';
   }
 
-  function setMode(mode) {
-    if (mode !== 'light' && mode !== 'dark') return;
-    safeSet(UNIFIED_KEY, mode);
+  function notifyTheme(mode) {
     try {
       window.dispatchEvent(new CustomEvent('grimoire:theme', { detail: { mode: mode } }));
     } catch (e) { /* older browsers */ }
   }
 
-  var controllers = [];
+  function setMode(mode) {
+    var ids = declaredIds();
+    if (indexOf(ids.length ? ids : TWO_MODES, mode) === -1) return;
+    safeSet(UNIFIED_KEY, mode);
+    notifyTheme(mode);
+  }
 
   function resolveEl(ref) {
     if (!ref) return null;
@@ -131,22 +174,34 @@
     return ref;
   }
 
+  // Stored value this controller can act on, else its own default.
+  function resolveMode(ctrl, mode) {
+    return indexOf(ctrl.ids, mode) === -1 ? ctrl.defaultMode : mode;
+  }
+
   function applyOne(ctrl, mode) {
     var opts = ctrl.opts;
     var html = document.documentElement;
-    if (mode === opts.mode) html.classList.add(opts.className);
-    else html.classList.remove(opts.className);
+    var resolved = resolveMode(ctrl, mode);
+    var at = indexOf(ctrl.ids, resolved);
+    var item = ctrl.modes[at === -1 ? 0 : at];
+    var i;
+
+    // Drop every class this controller declares, then add the one that applies,
+    // so cycling between modes cannot leave two classes on <html>.
+    for (i = 0; i < ctrl.modes.length; i++) {
+      if (ctrl.modes[i].className) html.classList.remove(ctrl.modes[i].className);
+    }
+    if (item.className) html.classList.add(item.className);
 
     // Lazy-resolve elements each apply — allows init before DOM ready
     var iconEl = resolveEl(opts.iconEl);
     var labelEl = resolveEl(opts.labelEl);
-    var icons = opts.icons || {};
-    var labels = opts.labels || {};
-    if (iconEl && icons[mode] != null) iconEl.textContent = icons[mode];
-    if (labelEl && labels[mode] != null) labelEl.textContent = labels[mode];
+    if (iconEl && item.icon != null) iconEl.textContent = item.icon;
+    if (labelEl && item.label != null) labelEl.textContent = item.label;
 
     if (typeof opts.onChange === 'function') {
-      try { opts.onChange(mode); } catch (e) { /* isolate page errors */ }
+      try { opts.onChange(item.id); } catch (e) { /* isolate page errors */ }
     }
   }
 
@@ -154,41 +209,88 @@
     for (var i = 0; i < controllers.length; i++) applyOne(controllers[i], mode);
   }
 
+  // Old options shape -> the same ordered list the new shape takes
+  function twoModeList(opts) {
+    var first = opts.defaultMode;
+    var ids = [first, first === 'light' ? 'dark' : 'light'];
+    var icons = opts.icons || {};
+    var labels = opts.labels || {};
+    var modes = [];
+    for (var i = 0; i < ids.length; i++) {
+      modes.push({
+        id: ids[i],
+        className: ids[i] === opts.mode ? opts.className : null,
+        icon: icons[ids[i]],
+        label: labels[ids[i]]
+      });
+    }
+    return modes;
+  }
+
   function init(opts) {
     opts = opts || {};
-    if (!opts.className) opts.className = 'light';
-    if (!opts.mode) opts.mode = 'light';
-    if (!opts.defaultMode) opts.defaultMode = 'dark';
+    var modes = opts.modes;
+    if (!modes || !modes.length) {
+      if (!opts.className) opts.className = 'light';
+      if (!opts.mode) opts.mode = 'light';
+      if (!opts.defaultMode) opts.defaultMode = 'dark';
+      modes = twoModeList(opts);
+    }
 
-    var ctrl = { opts: opts };
+    var ids = [];
+    for (var i = 0; i < modes.length; i++) ids.push(modes[i].id);
+
+    var ctrl = {
+      opts: opts,
+      modes: modes,
+      ids: ids,
+      defaultMode: opts.defaultMode || ids[0]
+    };
+    ctrl.apply = function (mode) { applyOne(ctrl, mode); };
     controllers.push(ctrl);
 
-    var mode = getMode(opts.defaultMode);
-    applyOne(ctrl, mode);
+    applyOne(ctrl, getMode(ctrl.defaultMode));
     return ctrl;
   }
 
-  // Cross-tab sync: another tab flipping the theme updates this one
+  // Cross-tab sync: another tab flipping the theme updates this one. The tab
+  // that wrote the value never receives its own storage event, so dispatching
+  // here cannot loop back into setMode.
   window.addEventListener('storage', function (e) {
-    if (e.key === UNIFIED_KEY && (e.newValue === 'light' || e.newValue === 'dark')) {
-      applyAll(e.newValue);
-    }
+    if (e.key !== UNIFIED_KEY) return;
+    var resolved = controllers.length ? resolveMode(controllers[0], e.newValue) : e.newValue;
+    applyAll(e.newValue);
+    notifyTheme(resolved);
   });
+
+  // Walk the first controller's list; pages without one flip light/dark
+  function toggle() {
+    var ctrl = controllers[0];
+    var modes = ctrl ? ctrl.ids : TWO_MODES;
+    var cur = ctrl ? getMode(ctrl.defaultMode) : getMode('dark');
+    var next = modes[(indexOf(modes, cur) + 1) % modes.length];
+    applyAll(next);
+    setMode(next);
+  }
 
   window.Grimoire = window.Grimoire || {};
   window.Grimoire.Theme = {
     init: init,
     get: getMode,
+    stored: function () {
+      migrateLegacy();
+      return safeGet(UNIFIED_KEY);
+    },
+    // Apply before persisting, so a `grimoire:theme` listener sees the new
+    // class on <html> rather than the one it just left.
     set: function (mode) {
-      setMode(mode);
+      var ids = declaredIds();
+      if (indexOf(ids.length ? ids : TWO_MODES, mode) === -1) return;
       applyAll(mode);
+      setMode(mode);
     },
-    toggle: function () {
-      var cur = getMode('dark');
-      var next = (cur === 'light') ? 'dark' : 'light';
-      setMode(next);
-      applyAll(next);
-    },
+    toggle: toggle,
+    cycle: toggle,
     STORAGE_KEY: UNIFIED_KEY
   };
 })();
