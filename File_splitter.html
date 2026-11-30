@@ -343,6 +343,8 @@
   let sysSeq = 0;
   let generatedFiles = [];
   let noteChecked = new Map(); // note string -> boolean (global checklist state)
+  let noteScrollTop = 0;       // note list offset, kept across rebuilds and step changes
+  let noteSearchTerm = '';     // note search box value; survives the list emptying
   let prio = null;             // { fileName, docs:Set<string> } from the optional PRIO workbook
   let step = 0;            // wizard step: 0 files, 1 notes, 2 exclusions, 3 totals, 4 people, 5 split
   let splitting = false;
@@ -1234,6 +1236,13 @@
       : step === 0 ? 'Upload at least one valid file to continue'
       : !listsLoaded() ? 'Loading the shared exclusions — one moment…'
       : 'Add at least one name to each list to continue';
+
+    // The note list is rebuilt while its card is hidden, so a scroll read there
+    // is 0; restore the tracked offset once the card is on screen.
+    if (step === 1) {
+      const noteList = document.querySelector('#noteFilterBody .fwd-list');
+      if (noteList) noteList.scrollTop = noteScrollTop;
+    }
   }
 
   // Recap chips for the split step: one chip per work type in use (systems,
@@ -1262,7 +1271,10 @@
       const mix = (nHalf > 0 && nHalf < names.length) ? ` (${names.length - nHalf} full · ${nHalf} half)` : (nHalf === names.length ? ' (all half)' : '');
       chips.push(`${label} · ${groupSys.length} system${groupSys.length === 1 ? '' : 's'} · ${planned} rows → ${names.length} ${names.length === 1 ? 'person' : 'people'}${mix}`);
     }
-    const noteFilterOn = noteChecked.size > 0 && keep.size < noteChecked.size;
+    // Filtered means a note on a picked row is unticked; a note still hidden
+    // behind an unpicked forwarder is not a filter.
+    const notesInPicks = new Set(valid.flatMap(pickedForwarderRows).flatMap(r => r[4]));
+    const noteFilterOn = [...notesInPicks].some(n => !keep.has(n));
     chips.push(`${skipBlanks ? 'blanks skipped' : 'blanks kept'} · ${shuffle ? 'shuffled' : 'in order'}${noteFilterOn ? ' · notes filtered' : ''}`);
     if (prioOn) {
       let chipText = `PRIO · ${prioHits} match${prioHits === 1 ? '' : 'es'}`;
@@ -1446,7 +1458,9 @@
   }
 
   // Shared forwarder / note checklist; isChecked(name) seeds a row, onToggle(name, checked) applies a change.
-  function renderChecklist(host, placeholder, items, isChecked, onToggle, onChange, initialSearch = '') {
+  // onBulk(val) replaces the per-item loop for Select all / Clear when the state
+  // reaches rows that are not on screen, as the note panel's hidden notes are.
+  function renderChecklist(host, placeholder, items, isChecked, onToggle, onChange, initialSearch = '', onBulk = null) {
     const tools = document.createElement('div');
     tools.className = 'fwd-tools';
     tools.innerHTML = `
@@ -1478,7 +1492,7 @@
     });
     tools.querySelectorAll('.fwd-mini').forEach(btn => btn.addEventListener('click', () => {
       const val = btn.dataset.act === 'all';
-      items.forEach(it => onToggle(it.name, val));
+      if (onBulk) onBulk(val); else items.forEach(it => onToggle(it.name, val));
       list.querySelectorAll('.fwd-row input').forEach(cb => cb.checked = val);
       if (onChange) onChange();
     }));
@@ -1527,15 +1541,27 @@
     });
   }
 
+  // Everything the note panel is built from: the picked-row tally, the
+  // remembered checkbox state (seeded from every note in the files) and whether
+  // the files carry any note at all, so an empty list can say which case it is.
+  function noteFilterView(validTariffSystems, prevState) {
+    const allNoteNames = tallyNotes(validTariffSystems.flatMap(s => s.rows)).map(t => t.name);
+    return {
+      tally: tallyNotes(validTariffSystems.flatMap(pickedForwarderRows)),
+      state: mergeNoteState(allNoteNames, prevState),
+      hasFileNotes: allNoteNames.length > 0,
+    };
+  }
+
   // Rebuild the global note checklist from rows whose forwarder is picked.
   // Checked state is keyed by the note string and seeded from every note in the
   // files, so unticking a forwarder hides a note without forgetting its box;
   // notes first seen default to checked. Stale entries drop out.
   function rebuildNoteFilter() {
     const valid = validSystems().filter(s => s.group !== 'factual');
-    const all = tallyNotes(valid.flatMap(s => s.rows));
-    noteChecked = mergeNoteState(all.map(t => t.name), noteChecked);
-    renderNoteFilter(tallyNotes(valid.flatMap(pickedForwarderRows)), all.length > 0);
+    const view = noteFilterView(valid, noteChecked);
+    noteChecked = view.state;
+    renderNoteFilter(view.tally, view.hasFileNotes);
   }
 
   function checkedNoteSet() {
@@ -1545,9 +1571,10 @@
   function renderNoteFilter(tally, hasFileNotes) {
     const body = document.getElementById('noteFilterBody');
     const search = body.querySelector('.fwd-search');
-    const q = search ? search.value : '';
-    const oldList = body.querySelector('.fwd-list');
-    const scrollTop = oldList ? oldList.scrollTop : 0;
+    if (search) {
+      noteSearchTerm = search.value;
+      search.addEventListener('input', e => { noteSearchTerm = e.target.value; });
+    }
     body.innerHTML = '';
     if (tally.length === 0) {
       body.innerHTML = hasFileNotes
@@ -1559,9 +1586,13 @@
       name => noteChecked.get(name),
       (name, checked) => { noteChecked.set(name, checked); },
       updateNoteStat,
-      q);
+      noteSearchTerm,
+      val => { for (const k of noteChecked.keys()) noteChecked.set(k, val); });
     const list = body.querySelector('.fwd-list');
-    if (list) list.scrollTop = scrollTop;
+    if (list) {
+      list.scrollTop = noteScrollTop;
+      list.addEventListener('scroll', () => { noteScrollTop = list.scrollTop; });
+    }
   }
 
   function saveNames() {

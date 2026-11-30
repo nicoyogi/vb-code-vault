@@ -113,6 +113,48 @@ test('mergeNoteState: remembered state wins, unseen notes start checked, absent 
   assert.equal(t.mergeNoteState([], prev).size, 0);
 });
 
+test('noteFilterView: the tally counts the picked forwarder only', () => {
+  const t = loadSplitter();
+  const sys = {
+    group: 'tariff',
+    forwarders: [{ name: 'DHL', count: 1, checked: true }, { name: 'Kuehne', count: 1, checked: false }],
+    rows: [['DHL', 'S1', 'R1', 'D1', ['picked'], ''], ['Kuehne', 'S2', 'R2', 'D2', ['hidden'], '']],
+  };
+  const view = t.noteFilterView([sys], new Map());
+  assert.deepEqual(plain(view.tally), [{ name: 'picked', count: 1 }]);
+  assert.deepEqual(plain([...view.state]), [['picked', true], ['hidden', true]]);
+  assert.equal(view.hasFileNotes, true);
+});
+
+test('noteFilterView: a note hidden behind an unpicked forwarder keeps its false', () => {
+  const t = loadSplitter();
+  const sys = {
+    group: 'tariff',
+    forwarders: [{ name: 'DHL', checked: true }, { name: 'Kuehne', checked: false }],
+    rows: [['DHL', 'S1', 'R1', 'D1', ['picked'], ''], ['Kuehne', 'S2', 'R2', 'D2', ['hidden'], '']],
+  };
+  const view = t.noteFilterView([sys], new Map([['hidden', false]]));
+  assert.deepEqual(plain(view.tally), [{ name: 'picked', count: 1 }]);
+  assert.equal(view.state.get('hidden'), false);
+});
+
+test('noteFilterView: notes gone from the files drop out of the state', () => {
+  const t = loadSplitter();
+  const sys = { group: 'tariff', forwarders: [{ name: 'DHL', checked: true }], rows: [['DHL', 'S', 'R', 'D', ['kept'], '']] };
+  const view = t.noteFilterView([sys], new Map([['gone', false]]));
+  assert.deepEqual(plain([...view.state.keys()]), ['kept']);
+});
+
+test('noteFilterView: hasFileNotes is false without notes, true when only unpicked rows carry them', () => {
+  const t = loadSplitter();
+  const noNotes = { group: 'tariff', forwarders: [{ name: 'DHL', checked: true }], rows: [['DHL', 'S', 'R', 'D', [], '']] };
+  assert.equal(t.noteFilterView([noNotes], new Map()).hasFileNotes, false);
+  const hiddenOnly = { group: 'tariff', forwarders: [{ name: 'Kuehne', checked: false }], rows: [['Kuehne', 'S', 'R', 'D', ['hidden'], '']] };
+  const view = t.noteFilterView([hiddenOnly], new Map());
+  assert.deepEqual(plain(view.tally), []);
+  assert.equal(view.hasFileNotes, true);
+});
+
 test('balancedSizes: spreads remainder to the front (equal weights), sums to n', () => {
   assert.deepEqual(plain(s.balancedSizes(5, [1, 1, 1, 1])), [2, 1, 1, 1]);
   assert.deepEqual(plain(s.balancedSizes(8, [1, 1, 1, 1])), [2, 2, 2, 2]);
@@ -991,8 +1033,9 @@ test('forwarderRowMatches: a spelling variant of the picked row matches', () => 
 function fakeEl(tag = 'div') {
   const cache = new Map();
   const classes = new Set();
+  let html = '';
   const props = {
-    tagName: tag, dataset: {}, className: '', innerHTML: '', children: [], value: '', textContent: '',
+    tagName: tag, dataset: {}, className: '', children: [], value: '', textContent: '',
     classList: {
       add: c => classes.add(c),
       remove: c => classes.delete(c),
@@ -1008,6 +1051,22 @@ function fakeEl(tag = 'div') {
     closest() { return null; },
   };
   props.handlers = {};
+  // The Select all / Clear buttons only exist as markup, so build them out of
+  // the innerHTML assignment; classList and querySelector go on working.
+  Object.defineProperty(props, 'innerHTML', {
+    get: () => html,
+    set(v) {
+      html = v;
+      if (v.includes('fwd-mini')) {
+        props.children = [...v.matchAll(/data-act="(all|none)"/g)].map(m => {
+          const btn = fakeEl('button');
+          btn.className = 'fwd-mini';
+          btn.dataset.act = m[1];
+          return btn;
+        });
+      }
+    },
+  });
   return props;
 }
 
@@ -1032,6 +1091,32 @@ test('renderChecklist: initialSearch fills the box and hides non-matching rows',
   assert.equal(search.value, 'diesel');
   const rows = host.children.find(c => c.className === 'fwd-list').children;
   assert.deepEqual(rows.map(r => r.classList.contains('hide')), [true, false]);
+});
+
+test('renderChecklist: onBulk covers the whole state, without it every item is toggled', () => {
+  const t = loadSplitter();
+  t.document = { createElement: tag => fakeEl(tag) };
+  const items = [{ name: 'A', count: 1 }, { name: 'B', count: 1 }];
+  const toolsOf = host => host.children.find(c => c.className === 'fwd-tools');
+
+  const host = fakeEl();
+  const toggled = [];
+  const bulk = [];
+  const changed = [];
+  t.renderChecklist(host, 'Filter notes…', items, () => true,
+    n => toggled.push(n), () => changed.push(1), '', v => bulk.push(v));
+  const [allBtn, noneBtn] = toolsOf(host).querySelectorAll('.fwd-mini');
+  allBtn.handlers.click();
+  noneBtn.handlers.click();
+  assert.deepEqual(bulk, [true, false]);   // one call per click, val from the button
+  assert.deepEqual(toggled, []);           // no per-item onToggle
+  assert.equal(changed.length, 2);         // the visible list is still repainted + saved
+
+  const plainHost = fakeEl();
+  const perItem = [];
+  t.renderChecklist(plainHost, 'Filter notes…', items, () => true, (n, v) => perItem.push([n, v]));
+  toolsOf(plainHost).querySelectorAll('.fwd-mini')[0].handlers.click();
+  assert.deepEqual(perItem, [['A', true], ['B', true]]);
 });
 
 test('renderNoteFilter: an empty list names the picks when the files do carry notes', () => {
