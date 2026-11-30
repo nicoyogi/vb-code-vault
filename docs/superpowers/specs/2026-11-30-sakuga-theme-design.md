@@ -1,6 +1,6 @@
 # Sakuga theme for the index
 
-2026-11-30. Status: awaiting approval.
+2026-11-30. Status: implemented in `1675a76`, branch `feat/grimoire-sakuga-theme`.
 
 ## Intent
 
@@ -67,19 +67,19 @@ Variables remapped so the existing rules pick up the new language without rewrit
 | `--gold` (accent line, titles, numbers) | `#5a4fd8` | the violet line | 5.70:1 |
 | `--blue` (secondary marks) | `#3f38a0` | darker violet for small caps and rules | 8.85:1 |
 | `--gold-soft` / `--gold-faint` | `#b8b3ff` at full and low alpha | the lavender shade: hard shadows and fills | decorative |
-| `--halo`, `--sheen` | pink `#ff5fa8` at low alpha | the one accent: focus ring, hover glow, the pulse dot | never text (2.71:1) |
+| `--halo`, `--sheen` | pink `#ff5fa8` at low alpha | the one accent: hover shadow, focus glow, the pulse dot, the press burst | never text (2.71:1) |
 | `--line`, `--line-blue` | ink, then violet | borders, hairlines | 3:1+ |
 | `--canvas-opacity` | `0` | no starfield on paper | n/a |
 | `--grain-opacity`, `--ambient-*`, `--vignette` | off / transparent | paper is flat | n/a |
 
-Pink is the accent and is never used for text: it appears on the focus ring, the hover halo, the chronicle pulse dot, and the press burst. That is the one-accent rule and the reason it stays legible.
+Pink is the accent and is never used for text: it appears on the hover halo, the hover shadow, the chronicle pulse dot, and the press burst. The focus ring itself is violet `#5a4fd8` at 5.70:1, since a pink ring would be 2.71:1 against the paper. That is the one-accent rule and the reason it stays legible.
 
 Surface overrides in the same block, no per-selector rewrite of the page:
 
 - Cards, seals, chronicle, project bar, buttons: `border: 3.2px solid var(--ink)`, `box-shadow: 6px 7px 0 var(--gold-soft)`, `backdrop-filter: none`, radius 15px. Border thins to 2px on chips, tags and rules where 3.2px would swallow 11px labels.
-- Hover raises the tile: `translate(-2px, -2px)` and the shadow grows to `8px 9px 0`. Press pushes it in: `translate(3px, 4px)` with the shadow collapsing to `2px 3px 0`, released on `cubic-bezier(.34,1.56,.64,1)` so it overshoots once.
+- Hover raises the tile: `translate(-2px, -2px)` and the shadow grows to `9px 10px 0`. Press pushes it in: `translate(3px, 4px)` with the shadow collapsing to `2px 3px 0`, released on `cubic-bezier(.34,1.56,.64,1)` so it overshoots once.
 - Hero title: flat ink with a `6px 6px 0 var(--gold-soft)` hard shadow instead of the gold gradient. Display face switches to Syne 800, already loaded; Cinzel is drawn from a serif tradition the paper look fights, and a new font request is not worth one mode.
-- Astrolabe stays and recolours itself through `--gold`/`--blue`; opacity drops to 0.3 so it reads as a printed diagram.
+- Astrolabe stays and recolours itself through `--gold`/`--blue`; opacity drops to 0.18 and its rotating text ring is hidden, which is what the preview showed to read as a printed diagram. 0.3 with the ring visible read louder than paper.
 - Topbar loses the blur; the hairline becomes a 2px ink border, which matches the drawn rules on every other surface.
 
 ### 3. Constellation
@@ -115,6 +115,13 @@ One-line reasons, per R-31:
 - `index.html` stays a single file; the theme block is inline CSS in it.
 - Reduced motion, forced colors, and keyboard use are part of the acceptance, not a follow-up.
 - No version bump and no changelog entry: this changes how the index looks, not what any tool does.
+
+## Decisions taken during implementation
+
+- `.seal-name` caps at `clamp(1.15rem, 0.92rem + 0.85vw, 1.55rem)`; at the base 2rem clamp, Syne 800 pushed the third seal's name past its card.
+- Press depths: cards and seals sink `3px 4px`, buttons `2px 3px`, with a `2px` border on the buttons and `3.2px` on the tiles.
+- `--line-blue` stays at 30% violet. The hover border is a secondary cue: elevation (lift plus growing hard shadow) carries the state, so the border is not the sole signal.
+- The burst is desktop-only in practice: it needs a fine pointer, and touch presses do not fire it.
 
 ## Left to the builder
 
