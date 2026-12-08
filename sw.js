@@ -30,6 +30,7 @@ const CORE = [
   './assets/anmerkung-pro.css',
   './assets/anmerkung.js',
   './assets/aussertariflich.js',
+  './assets/aussertariflich-update.js',
   './assets/tariff-status.js',
   './assets/wackler-ratecard-loader.js',
   './assets/wackler-ratecards.enc.json',

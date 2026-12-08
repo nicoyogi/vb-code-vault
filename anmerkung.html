@@ -162,6 +162,13 @@
   <button class="btn-run" id="btnRun" disabled onclick="runProcess()">Run Anmerkung</button>
   <button class="btn-dl" id="btnDl" onclick="downloadResult()">Download processed workbook ↓</button>
 
+  <button type="button" class="tariff-status" id="atStatus" data-source="shipped"
+          aria-haspopup="dialog" aria-controls="dlgAussertariflich" aria-expanded="false"
+          title="Außertariflich approval list">
+    <span id="atStatusText">Außertariflich · approval list</span>
+  </button>
+  <span class="sr-only" id="atStatusAnnounce" role="status" aria-live="polite" aria-atomic="true"></span>
+
   <dialog id="dlgDiffStyle" class="ds-dialog" aria-labelledby="dlgDiffStyleTitle">
     <h3 id="dlgDiffStyleTitle">Colour the Differenz columns</h3>
     <p class="nd-hint">Applies to the group Differenz columns (AVIS / FR / MT / SNK / TZ). Total &middot; Differenz is left as it is. Cell values and number formats stay unchanged.</p>
@@ -229,6 +236,27 @@
               title="Enter the team passphrase to load the encrypted tariff data"
               aria-label="Unlock tariff data with the team passphrase">🔒 Unlock tariff data</button>
       <button type="button" class="tester-btn primary-soft" onclick="document.getElementById('dlgTariff').close()">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgAussertariflich" class="ds-dialog" aria-labelledby="dlgAussertariflichTitle">
+    <h3 id="dlgAussertariflichTitle" tabindex="-1" autofocus>Außertariflich approval list</h3>
+    <p class="nd-hint" id="atActive"></p>
+    <p class="nd-hint" id="atSource" hidden></p>
+    <p class="nd-hint" id="atWarn" hidden></p>
+    <p class="nd-hint" id="atNote" hidden></p>
+    <p class="nd-hint" id="atTotals" hidden></p>
+    <p class="nd-hint" id="atSheets" hidden></p>
+    <p class="nd-hint" id="atDropped" hidden></p>
+    <p class="nd-hint" id="atUnknown" hidden></p>
+    <input type="file" id="atFile" accept=".xlsx" aria-label="Außertariflich approval workbook" hidden>
+    <div class="nd-actions">
+      <button type="button" class="tester-btn primary-soft" id="atPick">Update from Excel</button>
+      <button type="button" class="tester-btn primary-soft" id="atApply" hidden>Use this list</button>
+      <button type="button" class="tester-btn" id="atDiscard" hidden>Discard</button>
+      <button type="button" class="tester-btn" id="atReset" hidden>Reset to shipped list</button>
+      <button type="button" class="tester-btn" id="atClose"
+              onclick="document.getElementById('dlgAussertariflich').close()">Close</button>
     </div>
   </dialog>
 
@@ -496,6 +524,7 @@
 <script src="assets/honold-tariff-loader.js" defer></script>
 <script src="assets/dachser-ratecard-loader.js" defer></script>
 <script src="assets/aussertariflich.js" defer></script>
+<script src="assets/aussertariflich-update.js" defer></script>
 <script src="assets/anmerkung.js" defer></script>
 </body>
 </html>

@@ -4,8 +4,8 @@
   "hash_basis": "LF-normalised bytes",
   "anmerkung_hardening": "v5",
   "regression": {
-    "tests": 725,
-    "passed": 725,
+    "tests": 789,
+    "passed": 789,
     "failed": 0
   },
   "files": [
@@ -32,7 +32,7 @@
     {
       "path": "docs/anmerkung/INTEGRATION_v5.md",
       "bytes": 1752,
-      "sha256": "a4ac12a3ed8f963164ca7e7f7c1d496d532d040a62a00f42cd51031086c62503"
+      "sha256": "8656c4253eedfc27372f8d347316bc93a05928c51d6dac4e30ae15ba72766eea"
     },
     {
       "path": "assets/dachser-ratecard-loader.js",
@@ -90,6 +90,11 @@
       "sha256": "a293617176a40d4a931ee424a141c4956a7fda35374b53d164f899714d6ac21d"
     },
     {
+      "path": "assets/aussertariflich-update.js",
+      "bytes": 26712,
+      "sha256": "0ab91e2044dc9a7a6da61ccd15fd69ca7c5c0efc5656b42568e1ff9b0824d280"
+    },
+    {
       "path": "scripts/anmerkung/extract_aussertariflich.py",
       "bytes": 7993,
       "sha256": "e01ce2e867e523f0b17f3747272d0a3dee8ca9f396fc691794df202d0d4839e2"
@@ -98,6 +103,16 @@
       "path": "tests/aussertariflich.test.mjs",
       "bytes": 18835,
       "sha256": "54e1145dc5540560867510b64ed3bf364d0d81c3301551291065dd150c60def1"
+    },
+    {
+      "path": "tests/fixtures/aussertariflich-20261118-rows.json",
+      "bytes": 99363,
+      "sha256": "7e796a0a33d6cb527c7e189d4a67cf9e2bb8638a8a17fda1d05f8779e84c967d"
+    },
+    {
+      "path": "tests/aussertariflich-update.test.mjs",
+      "bytes": 42302,
+      "sha256": "79d4cfc2400b037418e6db1b3c03f617c481cd539b9edc24e039e98bb9be9ff7"
     }
   ]
 }

@@ -194,6 +194,54 @@ map tells the engine nothing that `refs` does not.
 The Tester preset `K+N > Pauschalfracht` uses the reference `9999999999`, a value no approval list
 can ever carry, so a refresh cannot quietly turn the demo row into `OK`.
 
+### Without a deploy: the in-page update
+
+Each browser can read the weekly workbook for itself. **Update from Excel**, under the Run
+buttons, opens the approval dialog and extracts the file with `assets/aussertariflich-update.js`,
+the same rules as the Python extractor above: the first `Lieferschein`/`Deliverynote` header in
+rows 1 to 15, digit runs of 6 to 20 characters, and the run/other/unknown carrier filter. The
+dialog shows the per-sheet kept and dropped counts, every dropped carrier and every carrier it
+did not recognise before anything changes. **Use this list** stores the result under
+`anmerkung.aussertariflich.v1` and swaps `window.AUSSERTARIFLICH` for a new object with a new
+array, which is what `approvedReference()` observes; **Reset to shipped list** removes the
+stored copy and puts the shipped asset back. Runs, the Rule Tester and Diff all follow, because
+they reach the list through the unchanged wrapper, and `assets/anmerkung.js` is not edited.
+
+The overlay is per browser, which supersedes the 2026-11-18 decision to keep the list a shipped
+snapshot with no second upload (`.agent/artifacts/design-aussertariflich-ok-2026-11-18.md` and
+its plan's non-goal list). A teammate who has not uploaded keeps the shipped list, so the strip
+under the Run buttons always names the active scope, the list's date and the count: `shipped`,
+`this browser` or `this tab only` (a list that was applied but could not be stored), plus
+`stored copy discarded` when a stored entry could not be read. The strip does not carry the file
+name; the dialog names the file that was read and the date the list will carry.
+
+That date comes from the file name, not from the day of the upload, so an old workbook does not
+read as current: `20261118` or `2026-11-18` in `Außertarifliche Transportkosten 20261118.xlsx`
+becomes `2026-11-18` on the strip, and a name with no real calendar date (month 13, 31 February)
+falls back to the local upload day, which the dialog states in words. A workbook older than the
+shipped snapshot adds a warning line naming both dates, because applying it would approve fewer
+references than the page already carries.
+
+A stored list is validated on load, and a corrupt or oversized entry is discarded so the shipped
+list stays active; the strip then reads `stored copy discarded`. A workbook is refused before
+**Use this list** appears when its file name is longer than 200 characters or it carries more
+than 50,000 references, and a reset whose removal fails keeps the local list active and says so,
+since a reload would still show it.
+
+References are read as the cell displays. A reference column formatted with thousands
+separators would show `2,544,666,780`, which has no 6 to 20 digit run, so that row keeps today's
+note instead of an approval. The per-sheet count in the dialog is the check: a sheet that should
+carry references but reads 0 kept means the cell format, not the list. It fails closed, never
+into a wrong `OK`.
+
+The page splits a cell on any Unicode non-digit (`/[^\p{Nd}]+/u`) and keeps only pure ASCII
+tokens matching `^[0-9]{6,20}$`. The digit class differs on each side of the list: the engine
+(`approvedReference`) reads a reference with an ASCII `\d`, the Python oracle with a Unicode one.
+So a reference written in fullwidth digits is stored by the oracle as a token the engine can
+never match, while the oracle never stores a cell that mixes the two in that shape. The strict
+split loses such a cell's reference, which is
+fail-closed: the row keeps today's note, and the per-sheet kept count is where it shows.
+
 ## The audit tools now answer OK
 
 `scripts/dachser/audit_workbook.mjs`, `scripts/wackler/audit_workbook.mjs` and
@@ -212,8 +260,8 @@ release does not do.
 
 ## Verification
 
-- `npm test`: 703 tests, 703 pass, 0 fail, 0 skipped with the plaintext rate cards present.
-  A clone without them reports 692 passed, 11 skipped.
+- `npm test`: 789 tests, 789 pass, 0 fail, 0 skipped with the plaintext rate cards present.
+  A clone without them reports 777 passed, 12 skipped.
 - `npm run verify:anmerkung`: all PASS.
 - Replay of the 11 Dachser dailies, 2 K+N workbooks, 15 Wackler workbooks, 3 DHL workbooks and
   13 Honold workbooks: `flip 43, unexpected 0`, 35 Dachser / 1 K+N / 7 Wackler / 0 DHL / 0 Honold.
