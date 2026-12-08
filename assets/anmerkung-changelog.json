@@ -1,6 +1,13 @@
 {
-  "version": "1.67.0",
+  "version": "1.68.0",
   "entries": [
+    {
+      "ver": "1.68.0",
+      "date": "2026-12-08",
+      "items": [
+        "Dachser, K+N, Wackler, DHL and Honold - the Außertariflich approval list can now be refreshed from the weekly workbook in the page itself. Choose the new Außertarifliche Transportkosten file, check what was read, and every run in this browser uses it until you reset to the shipped list."
+      ]
+    },
     {
       "ver": "1.67.0",
       "date": "2026-11-27",
