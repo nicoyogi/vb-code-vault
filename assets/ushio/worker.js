@@ -87,6 +87,10 @@ json.dumps({'ok': _result['ok'], 'report': _result['report']}, ensure_ascii=Fals
 
 async function exportResult() {
   await initialize();
+  const today = new Date();
+  const date = String(today.getFullYear()) + String(today.getMonth() + 1).padStart(2, '0') + String(today.getDate()).padStart(2, '0');
+  const basename = date + '_Dachser_Ushio';
+  runtime.globals.set('_export_basename', basename);
   stage('Menulis Excel dengan format acuan, formula, dan nilai hasil…');
   await runtime.runPythonAsync(`
 if _result is None or not _result['ok']:
@@ -99,11 +103,12 @@ verify_workbook('/ushio/output.xlsx', _result)
 _html = report_html(_result['report'])
 _json = json.dumps(_result['report'], ensure_ascii=False, indent=2, allow_nan=False)
 with ZipFile('/ushio/output.zip', 'w', ZIP_DEFLATED) as _zip:
-    _zip.write('/ushio/output.xlsx', 'DACHSER_disiapkan.xlsx')
+    _zip.write('/ushio/output.xlsx', _export_basename + '.xlsx')
     _zip.writestr('Laporan.html', _html)
     _zip.writestr('Laporan.json', _json)
 `);
   return {
+    basename,
     xlsx: runtime.FS.readFile('/ushio/output.xlsx'),
     zip: runtime.FS.readFile('/ushio/output.zip'),
     html: runtime.globals.get('_html'),

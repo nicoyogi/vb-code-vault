@@ -179,8 +179,8 @@ $('export').addEventListener('click', async () => {
   setBusy(true);
   try {
     const output = await runWorker('export');
-    const excel = addDownload(output.xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'DACHSER_disiapkan.xlsx', 'Unduh ulang Excel');
-    addDownload(output.zip, 'application/zip', 'DACHSER_dan_laporan.zip', 'Unduh Excel + laporan (ZIP)');
+    const excel = addDownload(output.xlsx, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', output.basename + '.xlsx', 'Unduh ulang Excel');
+    addDownload(output.zip, 'application/zip', output.basename + '.zip', 'Unduh Excel + laporan (ZIP)');
     addDownload(output.html, 'text/html;charset=utf-8', 'Laporan.html', 'Unduh laporan HTML');
     addDownload(output.json, 'application/json;charset=utf-8', 'Laporan.json', 'Unduh laporan JSON');
     excel.click();

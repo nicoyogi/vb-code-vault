@@ -44,17 +44,23 @@ const base = process.env.USHIO_TEST_URL || 'http://127.0.0.1:8080';
       await summary.click();
       assert.equal(await summary.evaluate(el => el.parentElement.open), true);
     }
+    const basename = await page.evaluate(() => {
+      const today = new Date();
+      return String(today.getFullYear()) + String(today.getMonth() + 1).padStart(2, '0') + String(today.getDate()).padStart(2, '0') + '_Dachser_Ushio';
+    });
     const downloadPromise = page.waitForEvent('download');
     await page.locator('#export').click();
     const download = await downloadPromise;
-    assert.equal(download.suggestedFilename(), 'DACHSER_disiapkan.xlsx');
+    assert.equal(download.suggestedFilename(), basename + '.xlsx');
     await download.saveAs(path.join(fixtures, 'browser-result.xlsx'));
     await settled();
     assert.equal(await page.locator('#downloads a').count(), 4);
-    for (const link of await page.locator('#downloads a').all()) {
+    const expectedNames = [basename + '.xlsx', basename + '.zip', 'Laporan.html', 'Laporan.json'];
+    for (const [index, link] of (await page.locator('#downloads a').all()).entries()) {
       const next = page.waitForEvent('download');
       await link.click();
       const file = await next;
+      assert.equal(file.suggestedFilename(), expectedNames[index]);
       assert.equal(await file.failure(), null);
       await file.saveAs(path.join(fixtures, file.suggestedFilename()));
     }

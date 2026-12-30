@@ -7,6 +7,8 @@ Open `ushio.html` through the Grimoire web server, or choose **Operations → DA
 3. Click **Periksa & siapkan data**, then review the issues, profiles and reference changes. Data errors block export.
 4. Click **Unduh Excel hasil**. Separate links provide the workbook, a ZIP containing the workbook and both reports, or HTML/JSON reports.
 
+The workbook downloads as `YYYYMMDD_Dachser_Ushio.xlsx`, using the local date when export starts. The ZIP uses the same base name and contains the workbook with that name, alongside `Laporan.html` and `Laporan.json`.
+
 The first run downloads the pinned Pyodide 0.27.7 runtime from jsDelivr. Reading legacy `.xls` additionally loads SheetJS 0.20.3 from its official CDN. A network failure leaves the controls available to retry. **Batalkan proses** stops the worker; the next run starts a fresh worker. This page does not currently offer offline installation.
 
 File bytes are passed to a worker in the browser. There is no invoice upload endpoint, local service, Python installation, or Excel desktop dependency. Browser downloads replace the original desktop application's local output folder. Keep this tab open until the process finishes.
