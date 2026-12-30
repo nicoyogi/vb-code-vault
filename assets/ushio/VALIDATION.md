@@ -18,6 +18,12 @@ Verified locally on 2026-12-30. The site has not been deployed by this change.
 
 Context lookup included `vb-code-vault/Projects/Alchemist/Referenz Note Decision.md`. That note describes the existing Alchemist billing annotation rule; this separate preparation tool retains its own supplied rules.
 
+## Filename update, 2026-12-30
+
+The Excel download, ZIP download and workbook inside the ZIP use `YYYYMMDD_Dachser_Ushio`, with the local date captured once when export starts. The browser smoke test passed again with exact suggested-filename checks for all four download links. Python's ZIP reader confirmed that `20261230_Dachser_Ushio.zip` contains `20261230_Dachser_Ushio.xlsx` and both reports, and that the workbook bytes match the direct download. JavaScript syntax and diff checks passed.
+
+Scoped delivery gate: **PASS**. R-02/R-36/R-38: documentation states the implemented naming and date behavior. R-26/R-35: the actual browser export and all download links passed, including the dated filenames; ZIP contents were checked separately. Untouched blocks: visual design, layout, keyboard behavior and the remaining UI rules retain the initial migration evidence below.
+
 ## Design read
 
 The supplied desktop web interface is the visual reference: DACHSER navy header, gold separator, light data workspace, numbered source/result panels, shipment references and LP profiles. This is a workflow migration with the existing identity. The header identifies the workflow; the input panel leads to a wider result table. The gold rule retains the source identity. Whitespace separates source selection, validation and downloads. The only shadow lifts the temporary processing panel above the work surface. Segoe UI follows the source Windows interface, and the SAP field uses monospace to distinguish identifiers. ENERGY 1 / RHYTHM 2 / MOTION 0. There are no decorative animations or new visual assets.
