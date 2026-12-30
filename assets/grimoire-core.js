@@ -315,6 +315,7 @@
     { id: 'qa',               href: 'qa.html',               label: 'The Oracle' },
     { id: 'qa-siemens',       href: 'qa-siemens.html',       label: 'SGP Knowledge Base' },
     { id: 'anmerkung',        href: 'anmerkung.html',        label: 'The Alchemist' },
+    { id: 'ushio',            href: 'ushio.html',            label: 'DACHSER Excel Tool' },
     { id: 'todo',             href: 'todo.html',             label: 'The Ledger' },
     { id: 'standard-wording', href: 'standard-wording.html', label: 'Standard Wording' },
     { id: 'alokasi-project',  href: 'alokasi-project.html',  label: 'Project Allocation' },

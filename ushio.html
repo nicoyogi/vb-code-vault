@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Siapkan Excel DACHSER untuk impor LP Ushio dan Osram langsung di browser.">
+  <title>DACHSER Excel Tool | Ushio / Osram</title>
+  <link rel="stylesheet" href="assets/ushio/style.css">
+  <script src="assets/ushio/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Langsung ke data sumber</a>
+  <header>
+    <div class="top">
+      <div class="brand">DACHSER <span>Persiapan Excel</span></div>
+      <a href="index.html">Kembali ke Grimoire</a>
+    </div>
+  </header>
+  <main class="wrap" id="main">
+    <h1>Siapkan data faktur untuk LP</h1>
+    <p class="intro">Gabungkan Excel DACHSER, rapikan referensi shipment, dan buat sheet sesuai profil impor Ushio atau Osram. Berkas diproses di browser Anda.</p>
+    <noscript><p class="errors">Aktifkan JavaScript untuk membaca dan menyiapkan Excel di browser.</p></noscript>
+    <div class="layout">
+      <section class="panel" aria-labelledby="source-title">
+        <h2 id="source-title">1. Pilih data sumber</h2>
+        <label for="source-files">Berkas Excel mentah</label>
+        <input type="file" id="source-files" multiple accept=".xlsx,.xlsm,.xls" aria-describedby="file-help">
+        <ul class="files" id="files"></ul>
+        <p class="hint" id="file-help">Gunakan ekspor DACHSER untuk satu pelanggan. Maksimal 100 berkas dengan total ukuran 100 MB.</p>
+        <label for="customer">Pelanggan</label>
+        <select id="customer">
+          <option value="ushio">Ushio 3025 - faktur awalan 022</option>
+          <option value="osram">Osram 0001 - proses terpisah</option>
+        </select>
+        <label for="invoices">Nomor faktur dari SAP (opsional)</label>
+        <textarea id="invoices" rows="4" placeholder="Satu nomor faktur per baris" aria-describedby="invoice-help"></textarea>
+        <p class="hint" id="invoice-help">Kosongkan untuk memakai semua faktur aktif pada berkas yang dipilih.</p>
+        <p class="hint">Profil biaya: 252, 315, 35C_300, 203, dan 303. Legende dan Text dipertahankan seperti acuan.</p>
+        <div class="divider"></div>
+        <button id="analyze" class="primary wide" type="button">Periksa &amp; siapkan data</button>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+        <p class="hint runtime-note">Pembukaan mesin pertama kali memerlukan internet untuk memuat Python di browser. Tidak perlu memasang Python atau Excel desktop.</p>
+      </section>
+      <section class="panel result-panel" aria-labelledby="result-title">
+        <div class="result-head">
+          <h2 id="result-title" tabindex="-1">2. Tinjau hasil</h2>
+          <span class="tag" id="tag">Belum diperiksa</span>
+        </div>
+        <div id="empty" class="empty">
+          <h3>Hasil pemeriksaan akan muncul di sini</h3>
+          <p>Lihat jumlah faktur, perubahan referensi, dan sheet impor sebelum mengunduh hasil.</p>
+        </div>
+        <div id="result" hidden>
+          <div class="metrics">
+            <div><strong id="invoice-count">0</strong><span>Faktur aktif</span></div>
+            <div><strong id="shipment-count">0</strong><span>Shipment</span></div>
+            <div><strong id="change-count">0</strong><span>Sel referensi diubah</span></div>
+          </div>
+          <div id="errors" class="errors" hidden><strong>Perbaiki masalah berikut sebelum ekspor</strong><ul id="errors-list"></ul></div>
+          <div class="scroll" tabindex="0" role="region" aria-label="Sheet dan urutan impor LP">
+            <table><thead><tr><th scope="col">Profil</th><th scope="col">Sheet</th><th scope="col">Baris</th><th scope="col">Urutan proses</th></tr></thead><tbody id="imports"></tbody></table>
+          </div>
+          <div id="reference-changes" hidden>
+            <h3 id="reference-title">Perubahan referensi shipment</h3>
+            <div class="scroll" tabindex="0" role="region" aria-label="Referensi shipment sebelum dan sesudah">
+              <table class="reference-table"><thead><tr><th scope="col">Faktur / posisi</th><th scope="col">Sebelum</th><th scope="col">Sesudah</th></tr></thead><tbody id="reference-rows"></tbody></table>
+            </div>
+          </div>
+          <div class="notice">Profil 12 dipakai setelah transport selesai dibentuk di LP. Impor LP dan posting SAP dilakukan melalui aplikasi masing-masing.</div>
+          <details>
+            <summary>Aturan referensi otomatis</summary>
+            <p class="hint">Format yang dipertahankan: 9 digit angka pada contoh, 3 digit seperti 350/501 pada panduan, serta awalan 0074/0 diikuti angka yang dinormalisasi. Nilai lain, referensi kosong, dan referensi ganda antar-shipment diganti dengan nomor faktur-posisi. Aturan memakai pola contoh dan panduan; belum dicocokkan dengan master shipment LP.</p>
+          </details>
+          <details>
+            <summary>Catatan pemeriksaan</summary>
+            <ul class="warnings" id="warnings"></ul>
+          </details>
+        </div>
+        <div class="actions"><button id="export" type="button" class="primary" disabled>Unduh Excel hasil</button></div>
+        <div id="downloads" class="downloads" aria-label="Unduhan hasil dan laporan"></div>
+        <div class="workflow"><p>Urutan: profil 11 → 8 / 7 / 6 / 5 / 4 / 9 → pembentukan transport → profil 12.</p></div>
+      </section>
+    </div>
+    <footer>Formula VLOOKUP dan CONCATENATE disertai nilai hasil yang sudah diperiksa. Excel akan menghitung ulang saat berkas dibuka.</footer>
+  </main>
+  <aside id="processing" class="processing" hidden aria-label="Status proses">
+    <div class="process-copy"><strong>Proses sedang berjalan</strong><p id="process-stage">Menyiapkan proses…</p><span>Waktu berjalan <time id="process-elapsed">00:00</time></span></div>
+    <button id="cancel" type="button" hidden>Batalkan proses</button>
+  </aside>
+</body>
+</html>
